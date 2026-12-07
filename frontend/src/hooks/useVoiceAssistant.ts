@@ -12,8 +12,6 @@ interface UseVoiceAssistantResult {
   statusMessage: string | null;
   needsTap: boolean;
   handleTapToStart: () => void;
-  speechLang: SpeechLang;
-  setSpeechLang: (lang: SpeechLang) => void;
 }
 
 /**
@@ -254,7 +252,5 @@ export function useVoiceAssistant(): UseVoiceAssistantResult {
     statusMessage: displayMessage,
     needsTap: !hasInteracted,
     handleTapToStart,
-    speechLang,
-    setSpeechLang,
   };
 }
