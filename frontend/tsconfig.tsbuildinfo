@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/aiorb.tsx","./src/components/voicestatus.tsx","./src/hooks/usemicvolume.ts","./src/hooks/usespeechrecognition.ts","./src/hooks/usespeechsynthesis.ts","./src/hooks/usevoiceassistant.ts","./src/services/api.ts","./src/types/assistant.ts"],"version":"5.7.3"}
