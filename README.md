@@ -1,4 +1,4 @@
-# Voice Chatbot
+# VoxFlow
 
 A **voice-only AI assistant** featuring a 3D holographic orb interface. Built to answer questions **strictly from your own database** in **English** and **Hindi** (with Hinglish keyword support) — without using any LLM or external AI APIs.
 
