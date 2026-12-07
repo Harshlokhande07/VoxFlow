@@ -1,89 +1,181 @@
 # Voice Chatbot
 
-A voice-only AI assistant with a 3D holographic orb interface. It answers **strictly** from your database (English and Hindi) and never uses general knowledge or an LLM.
+A **voice-only AI assistant** featuring a 3D holographic orb interface. Built to answer questions **strictly from your own database** in **English** and **Hindi** (with Hinglish keyword support) — without using any LLM or external AI APIs.
 
-If an answer is not in the database, it always responds with:
+If an answer is not present in the database, it always responds with a fixed fallback message:
 - **English:** `"Sorry, I don't have this information in my database."`
 - **Hindi:** `"माफ़ कीजिए, यह जानकारी मेरे डेटाबेस में उपलब्ध नहीं है।"`
 
 ---
 
-## Browser Compatibility
-- **Web Speech API (`SpeechRecognition` and `speechSynthesis`) works best in Google Chrome or Microsoft Edge.**
-- Allow microphone permission when prompted on page load.
+## Key Features
 
----
-
-## How It Works (Architecture & Honest Notes)
-- **Orb-Only UI**: Only the 3D orb and a subtle status indicator (`Ready`, `Listening`, `Thinking`, `Speaking`) are shown—no chat bubbles, text boxes, or menus.
-- **Real Event-Driven States**:
+- **Orb-Only Interface**: Full-screen 3D glowing orb on a dark background with a subtle status indicator — no chat bubbles, text boxes, or menus.
+- **Event-Driven 3D States**:
   - `IDLE`: Slow breathing glow.
-  - `LISTENING`: Reacts in real time to microphone volume via Web Audio API `AnalyserNode`.
-  - `PROCESSING`: Rotating energy rings while waiting for `POST /ask`.
-  - `SPEAKING`: Browser `speechSynthesis` does **not** expose real audio volume levels, so the `SPEAKING` pulse is driven by real `onstart` and `onboundary` (word boundary) speech events—never fake random numbers.
-- **Echo Avoidance & Barge-In**:
-  - `SpeechRecognition` is paused while the bot is speaking so the bot does not hear and transcribe its own voice.
-  - Microphone `echoCancellation` is enabled, and if you speak loudly (`micVolume > 0.35`) while the bot is talking, it immediately calls `speechSynthesis.cancel()` and resumes listening.
-- **Language Switching by Voice**:
-  - Starts in `en-IN` (handles English and Hinglish).
-  - Say *"switch to Hindi"* or *"Hindi mein baat karo"* to switch speech recognition to `hi-IN`, and *"switch to English"* to switch back.
-- **Fast In-Memory Matching**:
-  - Active `knowledge_entries` are loaded into memory at backend startup so `rapidfuzz` + keyword matching runs in under 1 ms without querying the database on every request.
+  - `LISTENING`: Real-time reaction to microphone volume via Web Audio API (`AnalyserNode`).
+  - `PROCESSING`: Rotating energy rings while waiting for the backend response.
+  - `SPEAKING`: Word-boundary pulse driven by `speechSynthesis` `onstart` and `onboundary` events.
+- **Strict Database-Only Answers**: Enforced in backend code using `rapidfuzz` fuzzy matching and keyword overlap — never hallucinates or uses general knowledge.
+- **Bilingual Voice Support**: Works in English (`en-IN`) and Hindi (`hi-IN`), with hands-free voice commands to switch languages.
+- **Continuous Conversation & Barge-In**: Automatically resumes listening after each answer; speaking over the bot immediately cancels `speechSynthesis` and listens to the new question.
+- **Fast In-Memory Matching**: Active knowledge entries are preloaded into memory at startup for sub-millisecond matching while logging all conversations to the database.
 
 ---
 
-## Setup & Running
+## Conversation & System Flowchart
 
-### 1. Environment Files
-Copy `.env.example` values if you haven't already:
-- `backend/.env` (already created for local SQLite):
-  ```env
-  DATABASE_URL=sqlite:///./voice_chatbot.db
-  CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
-  MATCH_THRESHOLD=70
-  ```
-- `frontend/.env`:
-  ```env
-  VITE_API_BASE_URL=http://localhost:8000
-  ```
-*(To switch from SQLite to PostgreSQL later, update `DATABASE_URL` in `backend/.env` and install `psycopg2-binary`—no code changes needed.)*
+```mermaid
+flowchart TD
+    A["App Opens (Tap Anywhere to Start)"] --> B["Request Mic Permission & Unlock TTS"]
+    B --> C["Orb State: IDLE"]
+    C --> D["User Speaks (Web Speech API + AnalyserNode)"]
+    D --> E["Orb State: LISTENING (Reacts to Mic Volume)"]
+    E --> F{"Speech Finalized?"}
+    F -- "No" --> E
+    F -- "Yes" --> G["Pause Recognition & Send POST /ask"]
+    G --> H["Orb State: PROCESSING (Rotating Rings)"]
+    H --> I["Backend: Normalize Text & Detect Language"]
+    I --> J["Fuzzy Match Active DB Entries (rapidfuzz)"]
+    J --> K{"Score >= Threshold (70)?"}
+    K -- "Yes" --> L["Return Stored DB Answer (EN / HI)"]
+    K -- "No" --> M["Return Fixed Fallback Line"]
+    L --> N["Orb State: SPEAKING (speechSynthesis)"]
+    M --> N
+    N --> O{"User Barges In (micVolume > 0.45)?"}
+    O -- "Yes" --> P["Cancel Speech Immediately"]
+    P --> D
+    O -- "No (Speech Ends)" --> Q["Auto-Resume Listening"]
+    Q --> C
+```
 
-### 2. Backend (FastAPI + SQLite)
+---
+
+## Tech Stack
+
+### Frontend
+| Technology | Purpose |
+|---|---|
+| **React + TypeScript (Vite)** | Component UI and fast development/production bundling |
+| **Three.js + React Three Fiber** | 3D holographic orb, custom GLSL glow shader, and rotating energy rings |
+| **Web Audio API (`AnalyserNode`)** | Real-time microphone volume measurement for `LISTENING` and barge-in |
+| **Web Speech API (`SpeechRecognition`)** | Continuous browser speech-to-text (`en-IN` and `hi-IN`) |
+| **Web Speech API (`speechSynthesis`)** | Browser text-to-speech in English and Hindi |
+
+### Backend
+| Technology | Purpose |
+|---|---|
+| **Python + FastAPI** | Lightweight HTTP API (`POST /ask`, `GET /health`) |
+| **SQLAlchemy** | ORM and parameterized queries (SQLite by default, PostgreSQL-ready) |
+| **SQLite** | Zero-setup local relational database for knowledge entries & logs |
+| **RapidFuzz** | Fast fuzzy string matching (`token_sort_ratio`, `token_set_ratio`, `partial_ratio`) |
+| **Pydantic Settings** | Environment variable configuration via `.env` |
+
+---
+
+## Project Structure
+
+```text
+.
+├── backend/
+│   ├── app/
+│   │   ├── routes/
+│   │   │   └── ask.py                 # POST /ask endpoint & latency logging
+│   │   ├── services/
+│   │   │   ├── database_search.py     # In-memory cache, fuzzy matching & session context
+│   │   │   ├── language.py            # Devanagari/English detection & fixed fallbacks
+│   │   │   └── question_processor.py  # Text normalization & filler-word removal
+│   │   ├── config.py                  # Settings loaded from .env
+│   │   ├── database.py                # SQLAlchemy engine & session setup
+│   │   ├── main.py                    # FastAPI app, CORS & startup cache load
+│   │   └── models.py                  # Categories, KnowledgeEntries & ConversationLogs
+│   ├── requirements.txt
+│   └── seed.py                        # Sample college FAQ seed script (19 entries)
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── AIOrb.tsx              # 3D Three.js orb & custom shader
+│   │   │   └── VoiceStatus.tsx        # Subtle status dot and label
+│   │   ├── hooks/
+│   │   │   ├── useMicVolume.ts        # Web Audio API mic volume & permission
+│   │   │   ├── useSpeechRecognition.ts# Continuous STT wrapper
+│   │   │   ├── useSpeechSynthesis.ts  # TTS wrapper with word-boundary events
+│   │   │   └── useVoiceAssistant.ts   # End-to-end conversation & barge-in logic
+│   │   ├── services/
+│   │   │   └── api.ts                 # HTTP client for POST /ask
+│   │   ├── types/
+│   │   │   └── assistant.ts           # OrbState types
+│   │   ├── App.tsx
+│   │   └── index.css
+│   └── package.json
+├── .env.example
+├── .gitignore
+└── README.md
+```
+
+---
+
+## Getting Started
+
+> **Browser Requirement:** Web Speech API (`SpeechRecognition` and `speechSynthesis`) works best in **Google Chrome** or **Microsoft Edge**.
+
+### 1. Environment Configuration
+Create `backend/.env` and `frontend/.env` based on [`.env.example`](.env.example):
+
+**`backend/.env`**
+```env
+DATABASE_URL=sqlite:///./voice_chatbot.db
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+MATCH_THRESHOLD=70
+```
+
+**`frontend/.env`**
+```env
+VITE_API_BASE_URL=http://127.0.0.1:8000
+```
+
+### 2. Backend Setup & Run
 ```powershell
 cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe seed.py
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 - API runs at `http://127.0.0.1:8000`
-- Interactive docs: `http://127.0.0.1:8000/docs`
+- Interactive Swagger docs: `http://127.0.0.1:8000/docs`
 
-### 3. Frontend (React + Three.js)
+### 3. Frontend Setup & Run
 ```powershell
 cd frontend
 npm install
 npm run dev
 ```
 - Open `http://localhost:5173` in **Chrome** or **Edge**.
+- Click/tap anywhere once on the screen and **Allow** microphone access.
 
 ---
 
-## Adding New Knowledge Entries
-1. Open `backend/seed.py` and add a new dictionary to `ENTRIES` with `category`, `question`, `answer_en`, `answer_hi`, and comma-separated `keywords` (include English, Hinglish, and Hindi keywords).
-2. Run:
-   ```powershell
-   cd backend
-   .\.venv\Scripts\python.exe seed.py
-   ```
-3. Restart the backend (`uvicorn`) so it reloads the updated active entries into memory.
+## Voice Commands
 
-*(Only entries with `status = 'active'` are used by the bot.)*
+- **Switch to Hindi (`hi-IN`)**: Say *"Switch to Hindi"* or *"Hindi mein baat karo"*.
+- **Switch back to English (`en-IN`)**: Say *"Switch to English"*, *"Speak in English"*, *"स्विच टू इंग्लिश"*, or *"इंग्लिश में बात करो"*.
 
 ---
 
-## Tested vs. Untested
-- **Tested**:
-  - Frontend TypeScript check & production build (`tsc -b && vite build`) passed with 0 errors after final edits.
-  - Backend database seeding (`seed.py`) added 12 active entries cleanly.
-  - `POST /ask` route handler (`ask_question`) tested directly in Python against SQLite for English, rephrased English, Hinglish, Hindi (Devanagari), prompt-injection, and out-of-scope questions.
-- **Untested in this environment**:
-  - Live browser microphone (`getUserMedia` / `AnalyserNode`), `SpeechRecognition` (`en-IN` / `hi-IN`), `speechSynthesis` audio playback, barge-in, and live HTTP calls from browser to `uvicorn` (requires live browser + audio hardware).
+## Customization
+
+### Adding New Knowledge Entries
+1. Add a new entry in `backend/seed.py` with `category`, `question`, `answer_en`, `answer_hi`, and comma-separated `keywords` (English, Hinglish, and Hindi).
+2. Run `.\.venv\Scripts\python.exe seed.py` inside `backend/`.
+3. Restart the FastAPI server so the in-memory cache loads the new entries.
+
+### Switching from SQLite to PostgreSQL
+Update `DATABASE_URL` in `backend/.env` (e.g., `postgresql://user:password@localhost:5432/voice_chatbot`) and install `psycopg2-binary` — no application code changes are required.
+
+---
+
+## Implementation Notes
+
+- **Speaking Animation**: Browser `speechSynthesis` does not expose real-time audio volume levels, so the `SPEAKING` orb pulse is driven by real `onstart` and `onboundary` speech events rather than fake random numbers.
+- **Echo Avoidance**: `SpeechRecognition` is paused while the bot is speaking so it does not transcribe its own voice, while `echoCancellation: true` and a `micVolume > 0.45` threshold (after a 500 ms grace period) enable barge-in interruption.
