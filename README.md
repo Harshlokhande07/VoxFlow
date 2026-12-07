@@ -7,19 +7,15 @@ A **voice-only AI assistant** with a 3D holographic orb interface. Answers quest
 ## Flowchart
 
 ```mermaid
-flowchart TD
-    A["Tap Screen to Start"] --> B["Mic Permission + IDLE Orb"]
-    B --> C["User Speaks (Web Speech API)"]
-    C --> D["LISTENING (Reacts to Mic Volume)"]
-    D --> E["POST /ask (PROCESSING)"]
-    E --> F{"Match Score >= 70?"}
-    F -- "Yes" --> G["DB Answer (EN / HI)"]
-    F -- "No" --> H["Fixed Fallback Message"]
-    G --> I["SPEAKING (speechSynthesis)"]
-    H --> I
-    I --> J{"User Interrupts?"}
-    J -- "Yes" --> K["Cancel Speech & Listen"]
-    J -- "No" --> B
+flowchart LR
+    A["Speak (Mic)"] --> B["LISTENING"]
+    B --> C["POST /ask (PROCESSING)"]
+    C --> D{"In DB?"}
+    D -- "Yes" --> E["DB Answer (EN/HI)"]
+    D -- "No" --> F["Fallback Line"]
+    E --> G["SPEAKING"]
+    F --> G
+    G --> A
 ```
 
 ---
